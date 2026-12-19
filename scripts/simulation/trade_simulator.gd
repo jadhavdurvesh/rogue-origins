@@ -2,7 +2,7 @@ class_name TradeSimulator
 extends RefCounted
 ## Inter-settlement trade. Cargo moves only when a route has spare capacity and both markets benefit.
 
-const TRADE_GOODS: Array[String] = ["food", "water", "energy", "fuel", "ore", "components", "medicine", "luxuries"]
+const TRADE_GOODS: Array[String] = ["food", "water", "energy", "fuel", "volatile", "ore", "components", "medicine", "luxuries"]
 
 
 static func create_route(from_world: String, to_world: String, seed_value: int) -> Dictionary:
