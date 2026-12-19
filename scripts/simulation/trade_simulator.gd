@@ -1,15 +1,15 @@
 class_name TradeSimulator
 extends RefCounted
-## Inter-settlement trade. Cargo moves only when a route has spare capacity and markets benefit.
+## Inter-settlement trade. Cargo moves only when a route has spare capacity and both markets benefit.
 
 const TRADE_GOODS: Array[String] = ["food", "water", "energy", "fuel", "ore", "components", "medicine", "luxuries"]
 
 
 static func create_route(from_world: String, to_world: String, seed_value: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = _mix_seed(seed_value, from_world.hash() ^ to_world.hash())
+	rng.seed = _mix_seed(seed_value, _stable_hash(from_world) ^ _stable_hash(to_world))
 	return {
-		"id": "%s=>%s" % [from_world, to_world],
+		"id": "%s<->%s" % [from_world, to_world],
 		"from": from_world,
 		"to": to_world,
 		"capacity_per_day": rng.randf_range(12.0, 45.0),
@@ -48,13 +48,14 @@ static func simulate_day(worlds: Dictionary, routes: Array) -> void:
 			var unit_price := float(moved.get("price", 0.0))
 			var tariff := float(route.get("tariff", 0.0))
 			if source_is_from:
-				from_economy["treasury"] = float(from_economy.get("treasury", 0.0)) + units * unit_price * 0.04
-				to_economy["treasury"] = float(to_economy.get("treasury", 0.0)) - units * unit_price * (1.0 + tariff)
+				from_economy["treasury"] = float(from_economy.get("treasury", 0.0)) + units * unit_price
+				to_economy["treasury"] = maxf(0.0, float(to_economy.get("treasury", 0.0)) - units * unit_price * (1.0 + tariff))
+				route["last_cargo"] = "%s %.1f units %s -> %s" % [good, units, from_id, to_id]
 			else:
-				to_economy["treasury"] = float(to_economy.get("treasury", 0.0)) + units * unit_price * 0.04
-				from_economy["treasury"] = float(from_economy.get("treasury", 0.0)) - units * unit_price * (1.0 + tariff)
+				to_economy["treasury"] = float(to_economy.get("treasury", 0.0)) + units * unit_price
+				from_economy["treasury"] = maxf(0.0, float(from_economy.get("treasury", 0.0)) - units * unit_price * (1.0 + tariff))
+				route["last_cargo"] = "%s %.1f units %s -> %s" % [good, units, to_id, from_id]
 			route["total_units_moved"] = float(route.get("total_units_moved", 0.0)) + units
-			route["last_cargo"] = "%s %.1f units %s" % [good, units, "from origin" if source_is_from else "from destination"]
 		from_settlement["economy"] = from_economy
 		to_settlement["economy"] = to_economy
 		from_world["settlement"] = from_settlement
@@ -96,6 +97,13 @@ static func _move_best_good(source: Dictionary, destination: Dictionary, capacit
 	source["stockpiles"] = source_stock
 	destination["stockpiles"] = destination_stock
 	return {"good": best_good, "units": best_units, "price": best_price}
+
+
+static func _stable_hash(value: String) -> int:
+	var result := 2166136261
+	for character in value.to_utf8_buffer():
+		result = int((result ^ int(character)) * 16777619) & 0x7fffffff
+	return result
 
 
 static func _mix_seed(seed_value: int, salt: int) -> int:
