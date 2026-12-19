@@ -73,56 +73,68 @@ static func simulate_day(economy: Dictionary, population: int, industries: Dicti
 
 
 static func _production_for_day(stocks: Dictionary, industries: Dictionary) -> Dictionary:
-	# Inputs are deducted before outputs are credited. This prevents free production.
+	# Production inputs are consumed first. Net outputs are credited once by simulate_day.
+	var fuel_stock := float(stocks.get("fuel", 0.0))
 	var energy_stock := float(stocks.get("energy", 0.0))
 	var water_stock := float(stocks.get("water", 0.0))
-	var fuel_stock := float(stocks.get("fuel", 0.0))
 	var ore_stock := float(stocks.get("ore", 0.0))
 	var components_stock := float(stocks.get("components", 0.0))
 
 	var power_units := minf(float(industries.get("power_plants", 0)) * 30.0, fuel_stock * 14.0)
-	var fuel_used := power_units / 14.0
-	stocks["fuel"] = maxf(0.0, fuel_stock - fuel_used)
+	stocks["fuel"] = maxf(0.0, fuel_stock - power_units / 14.0)
+	var available_energy := energy_stock + power_units
 
-	var water_units := minf(float(industries.get("water_works", 0)) * 25.0, maxf(0.0, energy_stock + power_units) * 2.5)
-	var water_energy_cost := water_units / 2.5
-	var farm_energy_budget := maxf(0.0, energy_stock + power_units - water_energy_cost)
-	var food_units := minf(float(industries.get("farms", 0)) * 18.0, water_stock * 0.75, farm_energy_budget * 3.0)
-	var farm_water_cost := food_units / 0.75
-	var farm_energy_cost := food_units / 3.0
+	var water_units := minf(float(industries.get("water_works", 0)) * 25.0, available_energy / 0.08)
+	var water_energy_cost := water_units * 0.08
+	var available_water := water_stock + water_units
+	var energy_after_water := maxf(0.0, available_energy - water_energy_cost)
 
-	var mine_energy_budget := maxf(0.0, farm_energy_budget - farm_energy_cost)
-	var ore_units := minf(float(industries.get("mines", 0)) * 8.0, mine_energy_budget * 0.8)
-	var mine_energy_cost := ore_units / 0.8
+	var food_units := minf(
+		float(industries.get("farms", 0)) * 18.0,
+		available_water / 0.45,
+		energy_after_water / 0.04
+	)
+	var farm_water_cost := food_units * 0.45
+	var farm_energy_cost := food_units * 0.04
+	var energy_after_farms := maxf(0.0, energy_after_water - farm_energy_cost)
 
-	var remaining_energy := maxf(0.0, mine_energy_budget - mine_energy_cost)
-	var ore_for_factory := ore_stock + ore_units
+	var ore_units := minf(float(industries.get("mines", 0)) * 8.0, energy_after_farms / 0.2)
+	var mine_energy_cost := ore_units * 0.2
+	var available_ore := ore_stock + ore_units
+	var energy_after_mining := maxf(0.0, energy_after_farms - mine_energy_cost)
+
 	var components_units := minf(
 		float(industries.get("fabricators", 0)) * 3.0,
-		ore_for_factory / 0.35,
-		remaining_energy / 0.25
+		available_ore / 0.35,
+		energy_after_mining / 0.3
 	)
 	var factory_ore_cost := components_units * 0.35
-	var factory_energy_cost := components_units * 0.25
+	var factory_energy_cost := components_units * 0.3
+	var available_components := components_stock + components_units
 
-	var remaining_components := components_stock + components_units
-	var medicine_units := minf(float(industries.get("medical_labs", 0)) * 1.5, remaining_components / 0.4)
+	var medicine_units := minf(float(industries.get("medical_labs", 0)) * 1.5, available_components / 0.4)
 	var medicine_component_cost := medicine_units * 0.4
-	var luxury_units := minf(float(industries.get("workshops", 0)) * 0.7, maxf(0.0, remaining_components - medicine_component_cost) / 0.12)
+	var luxury_units := minf(
+		float(industries.get("workshops", 0)) * 0.7,
+		maxf(0.0, available_components - medicine_component_cost) / 0.12
+	)
 	var luxury_component_cost := luxury_units * 0.12
+	var component_cost := medicine_component_cost + luxury_component_cost
+	var total_energy_cost := water_energy_cost + farm_energy_cost + mine_energy_cost + factory_energy_cost
 
-	stocks["water"] = maxf(0.0, water_stock - farm_water_cost)
-	stocks["energy"] = maxf(0.0, energy_stock + power_units - water_energy_cost - farm_energy_cost - mine_energy_cost - factory_energy_cost)
-	stocks["ore"] = maxf(0.0, ore_for_factory - factory_ore_cost)
-	stocks["components"] = maxf(0.0, remaining_components - medicine_component_cost - luxury_component_cost)
+	# Existing stores cover any production-input deficit; net production covers the rest.
+	stocks["water"] = maxf(0.0, water_stock - maxf(0.0, farm_water_cost - water_units))
+	stocks["energy"] = maxf(0.0, energy_stock - maxf(0.0, total_energy_cost - power_units))
+	stocks["ore"] = maxf(0.0, ore_stock - maxf(0.0, factory_ore_cost - ore_units))
+	stocks["components"] = maxf(0.0, components_stock - maxf(0.0, component_cost - components_units))
 
 	return {
 		"food": food_units,
-		"water": water_units,
-		"energy": power_units,
+		"water": maxf(0.0, water_units - farm_water_cost),
+		"energy": maxf(0.0, power_units - total_energy_cost),
 		"fuel": 0.0,
-		"ore": ore_units,
-		"components": components_units,
+		"ore": maxf(0.0, ore_units - factory_ore_cost),
+		"components": maxf(0.0, components_units - component_cost),
 		"medicine": medicine_units,
 		"luxuries": luxury_units
 	}
