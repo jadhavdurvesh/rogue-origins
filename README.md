@@ -1,85 +1,99 @@
 # Rogue Origins
 
-**An infinite procedural space sandbox simulation.**
+**An infinite procedural universe sandbox and civilization simulation.**
 
-Rogue Origins is a Godot 4 project about exploring, understanding, and shaping a procedurally generated universe. The long-term vision combines a galaxy-scale strategic view, star-system navigation, and direct spacecraft control in one persistent sandbox.
+Rogue Origins is a Godot 4 project about exploring, understanding, and shaping a persistent generated universe. The player is one actor in a wider simulation: planets have environments and resources, settlements have populations and industries, economies experience shortages and surpluses, cargo moves between markets, and factions respond to the condition of their member worlds.
 
 > Every world has an origin. Every origin has a story.
 
-## Current status
+## Current implementation
 
-This repository contains the first playable foundation:
+The repository is an actively developing prototype. The current codebase includes:
 
-- Deterministic, seed-based galaxy and star-system generation.
-- A galaxy view with selectable star systems.
-- A system view with generated orbital bodies.
-- Direct 2D ship flight with keyboard controls.
-- A simple scanner interaction.
-- Save/load of the current seed and player discovery state.
-- Windows export workflow using GitHub Actions.
+### Universe and astronomy
+- Deterministic coordinate-based galaxy sectors generated on demand.
+- Pan and zoom galaxy navigation with nearby-sector loading.
+- Star systems with one or two stars, planets, moons, asteroid belts, and comets.
+- Seeded planetary traits including gravity, temperature, atmosphere, water, biome, habitability, and resource deposits.
 
-This is an early prototype, not a finished game. Generated worlds are placeholders for future simulation systems.
+### Societies and people
+- Settled worlds with population, industries, a local government, and notable named residents.
+- NPC records with occupations, employers, money, needs, mood, contacts, and changing goals.
+- Daily resident needs and monthly population / civic condition changes.
 
-## Requirements
+### Economies and logistics
+- Market, planned, cooperative, guild, and subsistence economic models.
+- Stockpiles, supply shortages, prices, treasury, demand, and industry output.
+- Initial production chains involving food, water, power, fuel, volatile feedstock, ore, components, medicine, and luxury goods.
+- Finite volatile deposits, extraction and refineries for fuel production.
+- Trade routes with cargo capacity, prices, tariffs, and persistent cargo history.
 
-- Godot **4.3 or newer** (Godot 4.x).
-- Windows, Linux, or macOS for editor development.
+### Politics and simulation
+- Factions with government style, ideology, treasury, influence, research level, military strength, and stability.
+- Faction conditions respond to the economy and well-being of member settlements.
+- Fixed daily simulation steps and a scrollable planetary dashboard for markets, industries, factions, residents, routes, and events.
+- Local save data for visited worlds, factions, routes, and discoveries.
 
-No paid assets or plugins are required.
+### Build and tests
+- Headless simulation smoke tests for deterministic generation, planets, world time, trade, and faction aggregation.
+- GitHub Actions workflow that runs tests and exports a Windows x86_64 build.
 
 ## Run locally
 
-1. Install Godot 4.x from https://godotengine.org/download/
+1. Install Godot 4.3 or newer from https://godotengine.org/download/
 2. Clone this repository.
 3. Open the repository folder in Godot using **Import** and select `project.godot`.
-4. Press **F6** to run the current scene or **F5** to run the project.
+4. Press **F5** to run the project.
 
-## Controls
+## Current controls
 
 | Input | Action |
 |---|---|
+| Mouse wheel | Zoom galaxy map |
+| Left mouse drag | Pan galaxy map |
+| Mouse click | Select a star system or planetary body |
+| Enter | Enter direct ship flight from a system |
 | WASD / Arrow keys | Fly ship |
-| Mouse click | Select a star system / inspect a body |
-| Space | Scan nearby body while piloting |
-| Esc | Return to galaxy view / pause context |
+| Space | Scan while piloting |
+| Esc | Return to the previous view |
 
-## Build a Windows executable
+On a planet, use the dashboard buttons to advance one day, one month, or one year. Time advancement updates the currently registered simulation universe: every visited world, its local economy and residents, available trade routes, and faction summaries.
 
-Push to `main` or manually run the **Build Windows** workflow from the Actions tab. The workflow installs Godot export templates, exports a Windows desktop build, and uploads a ZIP artifact.
+## Windows build
 
-For a local export, install matching Godot export templates and use **Project → Export**.
+Every push to `main` runs the **Build Windows** workflow. After a successful run, download the `Rogue-Origins-Windows-x86_64` artifact from the Actions run page.
 
 ## Architecture
 
 ```
 rogue-origins/
-├── .github/workflows/       # CI and Windows export
-├── assets/                  # Original art/audio assets
-├── docs/                    # Design and engineering notes
-├── scenes/                  # Godot scenes
+├── .github/workflows/        # Tests and Windows export
+├── docs/                     # Architecture and roadmap
+├── scenes/                   # Godot scenes
 ├── scripts/
-│   ├── core/                # Universe generation and save data
-│   ├── systems/             # Star-system and body simulation
-│   └── ui/                  # View and HUD controllers
+│   ├── core/                 # Seeds and persistence
+│   ├── worlds/               # Planetary environment generation
+│   ├── simulation/           # Economy, NPCs, factions, trade, time
+│   ├── systems/              # Star-system rendering and flight
+│   └── ui/                   # Galaxy chart and planet dashboard
+├── tests/                    # Headless simulation tests
 ├── project.godot
 └── README.md
 ```
 
-## Design principles
+## Performance principles
 
-- **Deterministic generation:** the same seed and coordinates produce the same generated system.
-- **On-demand simulation:** generate and simulate nearby or important objects; never instantiate an infinite universe.
-- **Persistent discoveries:** save player changes and discoveries separately from regenerable procedural data.
-- **Scalable rendering:** use progressively cheaper representations at galaxy, system, and local flight scales.
-- **Data-driven expansion:** keep generation, simulation, presentation, and player state separate.
+- Never instantiate an infinite universe. Generate sectors and systems from stable seeds on demand.
+- Keep distant civilizations aggregated. Promote only important nearby NPCs and settlements to detailed simulation.
+- Use fixed simulation ticks rather than frame-rate-driven economy updates.
+- Save persistent changes and simulation state rather than serializing every generated object.
+- Keep rendering, generation, economic simulation, and world state separate.
 
-## Roadmap
+## Long-term vision
 
-1. **Foundation** — navigation between galaxy, system, and flight views; deterministic generation; save/load.
-2. **Exploration** — scanning, discoveries, procedural planets, resources, and points of interest.
-3. **Simulation** — factions, settlements, population, economy, trade, and research.
-4. **Player sandbox** — mining, construction, ship modules, fleets, and logistics.
-5. **Living universe** — evolving civilizations, diplomacy, conflicts, and long-term world state.
+Rogue Origins aims to become a deep sandbox in which the player can explore, mine, build, found settlements, operate companies, trade, research, design ships, join or oppose factions, shape policies, and witness civilizations grow or collapse. The universe should continue changing beyond the player's immediate view.
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/LIVING_UNIVERSE_ARCHITECTURE.md](docs/LIVING_UNIVERSE_ARCHITECTURE.md) for implementation boundaries and future milestones.
 
 ## License
 
