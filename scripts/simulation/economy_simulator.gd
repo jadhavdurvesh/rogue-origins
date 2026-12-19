@@ -1,15 +1,15 @@
 class_name EconomySimulator
 extends RefCounted
-## Daily settlement economy. Prices and shortages emerge from stock, production and demand.
+## Daily settlement economy with input-constrained production and scarcity-sensitive prices.
 
-const GOODS: Array[String] = ["food", "water", "energy", "ore", "components", "medicine", "luxuries"]
+const GOODS: Array[String] = ["food", "water", "energy", "fuel", "ore", "components", "medicine", "luxuries"]
 const BASE_PRICES := {
-	"food": 2.0, "water": 1.2, "energy": 2.8, "ore": 4.0,
+	"food": 2.0, "water": 1.2, "energy": 2.8, "fuel": 5.0, "ore": 4.0,
 	"components": 12.0, "medicine": 18.0, "luxuries": 24.0
 }
 const DAILY_NEED := {
-	"food": 0.055, "water": 0.09, "energy": 0.025, "ore": 0.0008,
-	"components": 0.0004, "medicine": 0.0003, "luxuries": 0.0001
+	"food": 0.055, "water": 0.09, "energy": 0.025, "fuel": 0.0012,
+	"ore": 0.0008, "components": 0.0004, "medicine": 0.0003, "luxuries": 0.0001
 }
 
 
@@ -18,17 +18,19 @@ static func create_economy(seed_value: int, population: int, model: String) -> D
 	rng.seed = seed_value
 	var stocks: Dictionary = {}
 	var prices: Dictionary = {}
+	var demands: Dictionary = {}
 	for good in GOODS:
 		var daily_demand := maxf(1.0, float(population) * float(DAILY_NEED[good]))
 		stocks[good] = daily_demand * rng.randf_range(12.0, 28.0)
 		prices[good] = float(BASE_PRICES[good])
+		demands[good] = daily_demand
 	return {
 		"model": model,
 		"currency": _currency_for_model(model),
 		"stockpiles": stocks,
 		"prices": prices,
 		"shortages": {},
-		"daily_demand": {},
+		"daily_demand": demands,
 		"daily_production": {},
 		"treasury": rng.randf_range(5000.0, 20000.0),
 		"tax_rate": rng.randf_range(0.04, 0.18),
@@ -41,20 +43,18 @@ static func simulate_day(economy: Dictionary, population: int, industries: Dicti
 	var prices: Dictionary = economy.get("prices", {})
 	var shortage_map: Dictionary = {}
 	var demand_map: Dictionary = {}
-	var production_map: Dictionary = {}
-	var output := _production_for_day(stocks, industries)
+	var production_map := _production_for_day(stocks, industries)
 	var market_turnover := 0.0
 	var total_shortage := 0.0
 	for good in GOODS:
 		var demand := maxf(1.0, float(population) * float(DAILY_NEED[good]))
-		var produced := float(output.get(good, 0.0))
+		var produced := float(production_map.get(good, 0.0))
 		var available := maxf(0.0, float(stocks.get(good, 0.0))) + produced
 		var served := minf(available, demand)
 		var shortage := clampf((demand - served) / demand, 0.0, 1.0)
 		stocks[good] = maxf(0.0, available - served)
 		shortage_map[good] = shortage
 		demand_map[good] = demand
-		production_map[good] = produced
 		total_shortage += shortage
 		var base_price := float(BASE_PRICES[good])
 		var inventory_days := float(stocks[good]) / demand
@@ -73,24 +73,58 @@ static func simulate_day(economy: Dictionary, population: int, industries: Dicti
 
 
 static func _production_for_day(stocks: Dictionary, industries: Dictionary) -> Dictionary:
-	var food := float(industries.get("farms", 0)) * 18.0
-	var water := float(industries.get("water_works", 0)) * 25.0
-	var energy := float(industries.get("power_plants", 0)) * 30.0
-	var ore := float(industries.get("mines", 0)) * 8.0
-	var ore_available := float(stocks.get("ore", 0.0)) + ore
-	var energy_available := float(stocks.get("energy", 0.0)) + energy
-	var fabrication := float(industries.get("fabricators", 0))
-	var components := minf(fabrication * 3.0, ore_available * 0.025, energy_available * 0.03)
-	var medical := minf(float(industries.get("medical_labs", 0)) * 1.5, components * 0.15 + 0.1)
-	var luxury := float(industries.get("workshops", 0)) * 0.7
+	# Inputs are deducted before outputs are credited. This prevents free production.
+	var energy_stock := float(stocks.get("energy", 0.0))
+	var water_stock := float(stocks.get("water", 0.0))
+	var fuel_stock := float(stocks.get("fuel", 0.0))
+	var ore_stock := float(stocks.get("ore", 0.0))
+	var components_stock := float(stocks.get("components", 0.0))
+
+	var power_units := minf(float(industries.get("power_plants", 0)) * 30.0, fuel_stock * 14.0)
+	var fuel_used := power_units / 14.0
+	stocks["fuel"] = maxf(0.0, fuel_stock - fuel_used)
+
+	var water_units := minf(float(industries.get("water_works", 0)) * 25.0, maxf(0.0, energy_stock + power_units) * 2.5)
+	var water_energy_cost := water_units / 2.5
+	var farm_energy_budget := maxf(0.0, energy_stock + power_units - water_energy_cost)
+	var food_units := minf(float(industries.get("farms", 0)) * 18.0, water_stock * 0.75, farm_energy_budget * 3.0)
+	var farm_water_cost := food_units / 0.75
+	var farm_energy_cost := food_units / 3.0
+
+	var mine_energy_budget := maxf(0.0, farm_energy_budget - farm_energy_cost)
+	var ore_units := minf(float(industries.get("mines", 0)) * 8.0, mine_energy_budget * 0.8)
+	var mine_energy_cost := ore_units / 0.8
+
+	var remaining_energy := maxf(0.0, mine_energy_budget - mine_energy_cost)
+	var ore_for_factory := ore_stock + ore_units
+	var components_units := minf(
+		float(industries.get("fabricators", 0)) * 3.0,
+		ore_for_factory / 0.35,
+		remaining_energy / 0.25
+	)
+	var factory_ore_cost := components_units * 0.35
+	var factory_energy_cost := components_units * 0.25
+
+	var remaining_components := components_stock + components_units
+	var medicine_units := minf(float(industries.get("medical_labs", 0)) * 1.5, remaining_components / 0.4)
+	var medicine_component_cost := medicine_units * 0.4
+	var luxury_units := minf(float(industries.get("workshops", 0)) * 0.7, maxf(0.0, remaining_components - medicine_component_cost) / 0.12)
+	var luxury_component_cost := luxury_units * 0.12
+
+	stocks["water"] = maxf(0.0, water_stock - farm_water_cost)
+	stocks["energy"] = maxf(0.0, energy_stock + power_units - water_energy_cost - farm_energy_cost - mine_energy_cost - factory_energy_cost)
+	stocks["ore"] = maxf(0.0, ore_for_factory - factory_ore_cost)
+	stocks["components"] = maxf(0.0, remaining_components - medicine_component_cost - luxury_component_cost)
+
 	return {
-		"food": food,
-		"water": water,
-		"energy": energy,
-		"ore": ore,
-		"components": components,
-		"medicine": medical,
-		"luxuries": luxury
+		"food": food_units,
+		"water": water_units,
+		"energy": power_units,
+		"fuel": 0.0,
+		"ore": ore_units,
+		"components": components_units,
+		"medicine": medicine_units,
+		"luxuries": luxury_units
 	}
 
 
