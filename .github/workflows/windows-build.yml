@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   export-windows:
-    name: Export Windows x86_64
+    name: Test and export Windows x86_64
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -26,10 +26,15 @@ jobs:
       - name: Verify Godot
         run: godot --version
 
-      - name: Import project and export
+      - name: Import project and scan scripts
+        run: godot --headless --editor --path . --quit
+
+      - name: Run simulation smoke tests
+        run: godot --headless --path . --script res://tests/simulation_smoke_test.gd
+
+      - name: Export Windows executable
         run: |
           mkdir -p build
-          godot --headless --editor --path . --quit
           godot --headless --path . --export-release "Windows Desktop" build/RogueOrigins.exe
 
       - name: Package build
