@@ -30,20 +30,10 @@ static func create_faction(system_seed: int, faction_index: int) -> Dictionary:
 		"trade_policy": ["open", "regulated", "protectionist"][rng.randi_range(0, 2)],
 		"relations": {},
 		"recent_events": [],
+		"member_population": 0,
 		"days_into_month": 0,
 		"months_elapsed": 0
 	}
-
-
-static func advance_days(factions: Dictionary, worlds: Dictionary, days: int) -> void:
-	for day in range(clampi(days, 0, 3650)):
-		for faction_id in factions.keys():
-			var faction: Dictionary = factions[faction_id]
-			faction["days_into_month"] = int(faction.get("days_into_month", 0)) + 1
-			if int(faction["days_into_month"]) >= 30:
-				simulate_month(faction, worlds)
-				faction["days_into_month"] = 0
-			factions[faction_id] = faction
 
 
 static func simulate_month(faction: Dictionary, worlds: Dictionary) -> void:
@@ -65,6 +55,7 @@ static func simulate_month(faction: Dictionary, worlds: Dictionary) -> void:
 		total_market += float(economy.get("market_activity", 0.5))
 		total_shortage += EconomySimulator.average_shortage(economy)
 		total_mood += NPCSimulator.average_mood(settlement.get("notable_residents", []))
+	faction["member_population"] = total_population
 	if member_count == 0:
 		return
 	var average_market := total_market / float(member_count)
@@ -92,10 +83,10 @@ static func simulate_month(faction: Dictionary, worlds: Dictionary) -> void:
 
 
 static func describe(faction: Dictionary) -> String:
-	return "%s • %s • %d member-world population • stability %d%% • influence %d%%" % [
+	return "%s • %s • %s residents • stability %d%% • influence %d%%" % [
 		str(faction.get("name", "Unknown faction")),
 		str(faction.get("ideology", "unknown")),
-		int(faction.get("member_population", 0)),
+		str(faction.get("member_population", 0)),
 		roundi(float(faction.get("stability", 0.0)) * 100.0),
 		roundi(float(faction.get("influence", 0.0)) * 100.0)
 	]
