@@ -1,0 +1,167 @@
+extends Node2D
+
+enum ViewMode { GALAXY, SYSTEM, FLIGHT }
+
+const GENERATOR := preload("res://scripts/core/universe_generator.gd")
+const SAVES := preload("res://scripts/core/save_manager.gd")
+const GALAXY_SCENE := preload("res://scripts/ui/galaxy_view.gd")
+const SYSTEM_SCENE := preload("res://scripts/systems/system_view.gd")
+const SHIP_SCENE := preload("res://scripts/systems/ship_controller.gd")
+
+var mode: ViewMode = ViewMode.GALAXY
+var world_seed: int = 20261219
+var galaxy_systems: Array[Dictionary] = []
+var current_system: Dictionary = {}
+var current_system_meta: Dictionary = {}
+var discoveries: Array[String] = []
+var galaxy_view: Node2D
+var system_view: Node2D
+var ship: Node2D
+var hud: Label
+var detail: Label
+var hint: Label
+
+
+func _ready() -> void:
+	var saved := SAVES.load_game()
+	world_seed = int(saved.get("seed", world_seed))
+	discoveries.assign(saved.get("discoveries", []))
+	galaxy_systems = GENERATOR.galaxy_systems(world_seed)
+	_build_views()
+	_show_galaxy()
+	_build_hud()
+
+
+func _build_views() -> void:
+	galaxy_view = Node2D.new()
+	galaxy_view.set_script(GALAXY_SCENE)
+	galaxy_view.system_selected.connect(_on_system_selected)
+	add_child(galaxy_view)
+
+	system_view = Node2D.new()
+	system_view.set_script(SYSTEM_SCENE)
+	system_view.body_selected.connect(_on_body_selected)
+	system_view.visible = false
+	add_child(system_view)
+
+	ship = Node2D.new()
+	ship.set_script(SHIP_SCENE)
+	ship.scan_requested.connect(_on_scan_requested)
+	ship.visible = false
+	add_child(ship)
+
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(20, 18)
+	panel.custom_minimum_size = Vector2(390, 110)
+	layer.add_child(panel)
+	var stack := VBoxContainer.new()
+	panel.add_child(stack)
+	hud = Label.new()
+	hud.add_theme_font_size_override("font_size", 21)
+	stack.add_child(hud)
+	detail = Label.new()
+	detail.add_theme_color_override("font_color", Color("a9c7df"))
+	stack.add_child(detail)
+	hint = Label.new()
+	hint.add_theme_color_override("font_color", Color("85a7c3"))
+	stack.add_child(hint)
+	var footer := Label.new()
+	footer.text = "ROGUE ORIGINS   •   PROCEDURAL UNIVERSE PROTOTYPE"
+	footer.position = Vector2(20, 680)
+	footer.add_theme_font_size_override("font_size", 12)
+	footer.add_theme_color_override("font_color", Color("617a98"))
+	layer.add_child(footer)
+	_update_hud()
+
+
+func _show_galaxy() -> void:
+	mode = ViewMode.GALAXY
+	galaxy_view.visible = true
+	system_view.visible = false
+	ship.visible = false
+	galaxy_view.configure(galaxy_systems)
+	_update_hud()
+
+
+func _on_system_selected(meta: Dictionary) -> void:
+	current_system_meta = meta
+	current_system = GENERATOR.star_system(int(meta.seed), int(meta.planet_count))
+	system_view.configure(current_system)
+	mode = ViewMode.SYSTEM
+	galaxy_view.visible = false
+	system_view.visible = true
+	ship.visible = false
+	_update_hud()
+
+
+func _on_body_selected(body: Dictionary) -> void:
+	detail.text = "%s  •  %s km (placeholder scale)  •  %s" % [
+		body.name, str(roundi(float(body.radius) * 600.0)),
+		"SCANNED" if body.scanned or discoveries.has(_discovery_key(body)) else "UNSCANNED"
+	]
+	hint.text = "Press SPACE while piloting to scan nearby space. ESC returns to galaxy."
+
+
+func _on_scan_requested() -> void:
+	if mode != ViewMode.FLIGHT:
+		return
+	var nearest: Dictionary = {}
+	var best := INF
+	for body in current_system.get("bodies", []):
+		var distance: float = absf(float(body.orbit) - ship.position.distance_to(get_viewport_rect().size * 0.5))
+		if distance < best:
+			best = distance
+			nearest = body
+	if nearest.is_empty():
+		hint.text = "No detectable body in range."
+		return
+	var key := _discovery_key(nearest)
+	if not discoveries.has(key):
+		discoveries.append(key)
+		SAVES.save_game({"seed": world_seed, "discoveries": discoveries})
+		detail.text = "DISCOVERY REGISTERED: %s" % nearest.name
+	else:
+		detail.text = "%s is already in your survey archive." % nearest.name
+	hint.text = "Discovery saved locally."
+
+
+func _discovery_key(body: Dictionary) -> String:
+	return "%s:%s" % [str(current_system_meta.seed), str(body.id)]
+
+
+func _update_hud() -> void:
+	match mode:
+		ViewMode.GALAXY:
+			hud.text = "GALAXY CHART"
+			detail.text = "%d star systems in this generated region" % galaxy_systems.size()
+			hint.text = "Click a star to inspect its system."
+		ViewMode.SYSTEM:
+			hud.text = str(current_system_meta.get("name", "STAR SYSTEM"))
+			detail.text = "%d orbital bodies • seed %s" % [current_system.get("bodies", []).size(), str(current_system_meta.get("seed", ""))]
+			hint.text = "Click a planet to inspect it. Press ENTER to pilot."
+		ViewMode.FLIGHT:
+			hud.text = "FLIGHT CONTROL"
+			detail.text = "Discovery archive: %d records" % discoveries.size()
+			hint.text = "WASD / arrows to fly • SPACE to scan • ESC to system view"
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("back"):
+		if mode == ViewMode.FLIGHT:
+			mode = ViewMode.SYSTEM
+			ship.visible = false
+			system_view.visible = true
+			_update_hud()
+		elif mode == ViewMode.SYSTEM:
+			_show_galaxy()
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ENTER and mode == ViewMode.SYSTEM:
+		mode = ViewMode.FLIGHT
+		system_view.visible = false
+		ship.visible = true
+		ship.position = get_viewport_rect().size * 0.5 + Vector2(0, -90)
+		ship.velocity = Vector2.ZERO
+		_update_hud()
