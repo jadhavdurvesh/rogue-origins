@@ -132,6 +132,8 @@ static func _create_settlement(seed_value: int, planet: Dictionary, rng: RandomN
 		"water_works": maxi(1, roundi(float(population) * 0.09 * 1.2 / 25.0)),
 		"power_plants": maxi(1, roundi(float(population) * 0.025 * 1.5 / 30.0)),
 		"refineries": maxi(1, roundi(float(population) * 0.025 * 1.5 / 30.0)),
+		"volatile_extractors": maxi(1, roundi(float(population) * 0.0018)),
+		"volatile_reserves": float(population) * 4.0 * float(planet.get("resources", {}).get("volatiles", 0.0)),
 		"mines": maxi(1, roundi(float(planet.get("resources", {}).get("iron", 0.2)) * 6.0)),
 		"fabricators": maxi(1, roundi(float(population) * 0.0004 * 1.7 / 3.0)),
 		"medical_labs": maxi(1, roundi(float(population) * 0.0003 * 2.0 / 1.5)),
