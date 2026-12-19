@@ -75,13 +75,20 @@ static func simulate_day(economy: Dictionary, population: int, industries: Dicti
 static func _production_for_day(stocks: Dictionary, industries: Dictionary) -> Dictionary:
 	# Production inputs are consumed first. Net outputs are credited once by simulate_day.
 	var fuel_stock := float(stocks.get("fuel", 0.0))
+	var volatile_stock := float(stocks.get("volatile", 0.0))
+	var refinery_capacity := float(industries.get("refineries", 0)) * 4.2
+	var refined_fuel := minf(refinery_capacity, volatile_stock * 0.5)
+	var volatile_used := refined_fuel * 2.0
+	stocks["volatile"] = maxf(0.0, volatile_stock - volatile_used)
+	var fuel_available := fuel_stock + refined_fuel
 	var energy_stock := float(stocks.get("energy", 0.0))
 	var water_stock := float(stocks.get("water", 0.0))
 	var ore_stock := float(stocks.get("ore", 0.0))
 	var components_stock := float(stocks.get("components", 0.0))
 
-	var power_units := minf(float(industries.get("power_plants", 0)) * 30.0, fuel_stock * 14.0)
-	stocks["fuel"] = maxf(0.0, fuel_stock - power_units / 14.0)
+	var power_units := minf(float(industries.get("power_plants", 0)) * 30.0, fuel_available * 14.0)
+	var remaining_fuel := maxf(0.0, fuel_available - power_units / 14.0)
+	stocks["fuel"] = 0.0
 	var available_energy := energy_stock + power_units
 
 	var water_units := minf(float(industries.get("water_works", 0)) * 25.0, available_energy / 0.08)
@@ -132,7 +139,7 @@ static func _production_for_day(stocks: Dictionary, industries: Dictionary) -> D
 		"food": food_units,
 		"water": maxf(0.0, water_units - farm_water_cost),
 		"energy": maxf(0.0, power_units - total_energy_cost),
-		"fuel": 0.0,
+		"fuel": remaining_fuel,
 		"ore": maxf(0.0, ore_units - factory_ore_cost),
 		"components": maxf(0.0, components_units - component_cost),
 		"medicine": medicine_units,
