@@ -120,7 +120,7 @@ func show_world(world: Dictionary, faction: Dictionary = {}, route_summaries: Ar
 	condition_label.text = WORLD_SIM.describe_condition(world)
 
 	var market_lines := PackedStringArray()
-	for good in ["food", "water", "energy", "fuel", "ore", "components", "medicine", "luxuries"]:
+	for good in ["food", "water", "energy", "fuel", "volatile", "ore", "components", "medicine", "luxuries"]:
 		var shortage := float(shortages.get(good, 0.0))
 		var stock := float(stockpiles.get(good, 0.0))
 		var price := float(prices.get(good, 0.0))
