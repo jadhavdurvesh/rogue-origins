@@ -1,8 +1,8 @@
 class_name TradeSimulator
 extends RefCounted
-## Inter-settlement trade. Goods move only when a route has spare capacity and both markets benefit.
+## Inter-settlement trade. Cargo moves only when a route has spare capacity and markets benefit.
 
-const TRADE_GOODS: Array[String] = ["food", "water", "energy", "ore", "components", "medicine", "luxuries"]
+const TRADE_GOODS: Array[String] = ["food", "water", "energy", "fuel", "ore", "components", "medicine", "luxuries"]
 
 
 static func create_route(from_world: String, to_world: String, seed_value: int) -> Dictionary:
@@ -15,7 +15,7 @@ static func create_route(from_world: String, to_world: String, seed_value: int) 
 		"capacity_per_day": rng.randf_range(12.0, 45.0),
 		"tariff": rng.randf_range(0.01, 0.12),
 		"total_units_moved": 0.0,
-		"last_cargo": "none",
+		"last_cargo": "No cargo yet",
 		"active": true
 	}
 
@@ -38,21 +38,23 @@ static func simulate_day(worlds: Dictionary, routes: Array) -> void:
 		var from_economy: Dictionary = from_settlement.get("economy", {})
 		var to_economy: Dictionary = to_settlement.get("economy", {})
 		var moved := _move_best_good(from_economy, to_economy, float(route.get("capacity_per_day", 0.0)))
+		var source_is_from := true
 		if moved.is_empty():
 			moved = _move_best_good(to_economy, from_economy, float(route.get("capacity_per_day", 0.0)))
-			if not moved.is_empty():
-				var swap := from_economy
-				from_economy = to_economy
-				to_economy = swap
+			source_is_from = false
 		if not moved.is_empty():
 			var good := str(moved.get("good", ""))
 			var units := float(moved.get("units", 0.0))
-			var source_price := float(moved.get("price", 0.0))
+			var unit_price := float(moved.get("price", 0.0))
 			var tariff := float(route.get("tariff", 0.0))
-			from_economy["treasury"] = float(from_economy.get("treasury", 0.0)) + units * source_price * 0.04
-			to_economy["treasury"] = float(to_economy.get("treasury", 0.0)) - units * source_price * tariff
+			if source_is_from:
+				from_economy["treasury"] = float(from_economy.get("treasury", 0.0)) + units * unit_price * 0.04
+				to_economy["treasury"] = float(to_economy.get("treasury", 0.0)) - units * unit_price * (1.0 + tariff)
+			else:
+				to_economy["treasury"] = float(to_economy.get("treasury", 0.0)) + units * unit_price * 0.04
+				from_economy["treasury"] = float(from_economy.get("treasury", 0.0)) - units * unit_price * (1.0 + tariff)
 			route["total_units_moved"] = float(route.get("total_units_moved", 0.0)) + units
-			route["last_cargo"] = "%s %.1f units" % [good, units]
+			route["last_cargo"] = "%s %.1f units %s" % [good, units, "from origin" if source_is_from else "from destination"]
 		from_settlement["economy"] = from_economy
 		to_settlement["economy"] = to_economy
 		from_world["settlement"] = from_settlement
