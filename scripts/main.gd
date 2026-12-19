@@ -14,9 +14,10 @@ var galaxy_systems: Array[Dictionary] = []
 var current_system: Dictionary = {}
 var current_system_meta: Dictionary = {}
 var discoveries: Array[String] = []
-var galaxy_view: Node2D
-var system_view: Node2D
-var ship: Node2D
+# These nodes receive scripts at runtime, so Variant keeps their custom API dynamic.
+var galaxy_view: Variant
+var system_view: Variant
+var ship: Variant
 var hud: Label
 var detail: Label
 var hint: Label
@@ -28,8 +29,8 @@ func _ready() -> void:
 	discoveries.assign(saved.get("discoveries", []))
 	galaxy_systems = GENERATOR.galaxy_systems(world_seed)
 	_build_views()
-	_show_galaxy()
 	_build_hud()
+	_show_galaxy()
 
 
 func _build_views() -> void:
@@ -42,12 +43,15 @@ func _build_views() -> void:
 	system_view.set_script(SYSTEM_SCENE)
 	system_view.body_selected.connect(_on_body_selected)
 	system_view.visible = false
+	system_view.set_process(false)
+	system_view.set_process_input(false)
 	add_child(system_view)
 
 	ship = Node2D.new()
 	ship.set_script(SHIP_SCENE)
 	ship.scan_requested.connect(_on_scan_requested)
 	ship.visible = false
+	ship.set_process(false)
 	add_child(ship)
 
 
@@ -81,8 +85,12 @@ func _build_hud() -> void:
 func _show_galaxy() -> void:
 	mode = ViewMode.GALAXY
 	galaxy_view.visible = true
+	galaxy_view.set_process_input(true)
 	system_view.visible = false
+	system_view.set_process(false)
+	system_view.set_process_input(false)
 	ship.visible = false
+	ship.set_process(false)
 	galaxy_view.configure(galaxy_systems)
 	_update_hud()
 
@@ -93,8 +101,12 @@ func _on_system_selected(meta: Dictionary) -> void:
 	system_view.configure(current_system)
 	mode = ViewMode.SYSTEM
 	galaxy_view.visible = false
+	galaxy_view.set_process_input(false)
 	system_view.visible = true
+	system_view.set_process(true)
+	system_view.set_process_input(true)
 	ship.visible = false
+	ship.set_process(false)
 	_update_hud()
 
 
@@ -154,14 +166,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mode == ViewMode.FLIGHT:
 			mode = ViewMode.SYSTEM
 			ship.visible = false
+			ship.set_process(false)
 			system_view.visible = true
+			system_view.set_process(true)
+			system_view.set_process_input(true)
 			_update_hud()
 		elif mode == ViewMode.SYSTEM:
 			_show_galaxy()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ENTER and mode == ViewMode.SYSTEM:
 		mode = ViewMode.FLIGHT
 		system_view.visible = false
+		system_view.set_process(false)
+		system_view.set_process_input(false)
 		ship.visible = true
+		ship.set_process(true)
 		ship.position = get_viewport_rect().size * 0.5 + Vector2(0, -90)
 		ship.velocity = Vector2.ZERO
 		_update_hud()
