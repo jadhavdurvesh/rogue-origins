@@ -42,7 +42,7 @@ func _ready() -> void:
 	var saved_routes: Variant = saved.get("trade_routes", [])
 	if saved_routes is Array:
 		trade_routes = saved_routes
-	galaxy_systems = GENERATOR.galaxy_systems(world_seed)
+	galaxy_systems = []
 	_build_views()
 	_build_hud()
 	_show_galaxy()
@@ -114,7 +114,7 @@ func _show_galaxy() -> void:
 	system_view.set_process_input(false)
 	ship.visible = false
 	ship.set_process(false)
-	galaxy_view.configure(galaxy_systems)
+	galaxy_view.configure_world(world_seed)
 	_update_hud()
 
 
@@ -219,7 +219,7 @@ func _update_hud() -> void:
 	match mode:
 		ViewMode.GALAXY:
 			hud.text = "GALAXY CHART"
-			detail.text = "%d star systems in this generated region" % galaxy_systems.size()
+			detail.text = "Infinite coordinate-based galaxy • %d nearby systems loaded" % galaxy_view.system_count()
 			hint.text = "Click a star to inspect its system."
 		ViewMode.SYSTEM:
 			hud.text = str(current_system_meta.get("name", "STAR SYSTEM"))
