@@ -121,7 +121,7 @@ static func star_system(seed: int, planet_count: int = -1) -> Dictionary:
 		"seed": seed,
 		"stars": stars,
 		"star_radius": primary_radius,
-		"star_class": int(stars[0].class),
+		"star_class": int(stars[0]["class"]),
 		"star_count": star_count,
 		"bodies": bodies,
 		"asteroid_belts": belts,
