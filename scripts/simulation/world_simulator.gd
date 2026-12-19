@@ -10,7 +10,7 @@ const ECONOMIC_MODELS: Array[String] = ["market", "planned", "cooperative", "gui
 const SETTLEMENT_PREFIXES: Array[String] = ["New", "Port", "Free", "Upper", "Dawn", "Haven", "Central"]
 
 
-static func create_world(system_seed: int, body: Dictionary) -> Dictionary:
+static func create_world(system_seed: int, body: Dictionary, faction_id: String = "") -> Dictionary:
 	var planet: Dictionary = PLANETS.generate_planet(system_seed, body)
 	var seed_value := _mix_seed(system_seed, int(body.get("id", 0)) + 900)
 	var rng := RandomNumberGenerator.new()
@@ -18,12 +18,15 @@ static func create_world(system_seed: int, body: Dictionary) -> Dictionary:
 	var settlement: Dictionary = {}
 	if float(planet.get("habitability", 0.0)) > 0.42 and rng.randf() < 0.72:
 		settlement = _create_settlement(seed_value, planet, rng)
+		settlement["faction_id"] = faction_id
 	return {
 		"identity": "%s:%s" % [str(system_seed), str(body.get("id", 0))],
 		"system_seed": system_seed,
+		"faction_id": faction_id,
 		"planet": planet,
 		"elapsed_days": 0,
-		"settlement": settlement
+		"settlement": settlement,
+		"events": []
 	}
 
 
@@ -39,6 +42,7 @@ static func advance_days(world: Dictionary, days: int) -> Dictionary:
 	var civilization: Dictionary = settlement.get("civilization", {})
 	var population := int(settlement.get("population", 0))
 	var month_progress := int(settlement.get("days_into_month", 0))
+	var events: Array = settlement.get("recent_events", [])
 	for day in range(safe_days):
 		ECONOMY.simulate_day(economy, population, industries)
 		NPC.simulate_day(agents, economy)
@@ -46,11 +50,28 @@ static func advance_days(world: Dictionary, days: int) -> Dictionary:
 		world["elapsed_days"] = int(world.get("elapsed_days", 0)) + 1
 		if month_progress >= 30:
 			CIVILIZATION.simulate_month(civilization, economy, agents)
+			var mood := NPC.average_mood(agents)
+			var market_health := float(economy.get("market_activity", 0.5))
+			var previous_population := population
+			if mood > 72.0 and market_health > 0.65:
+				population = maxi(1, roundi(float(population) * 1.0006))
+			elif mood < 35.0 or EconomySimulator.average_shortage(economy) > 0.78:
+				population = maxi(1, roundi(float(population) * 0.998))
+			if population != previous_population:
+				events.append("Population changed from %d to %d." % [previous_population, population])
+			if mood < 28.0:
+				events.append("Public discontent rises amid deteriorating living conditions.")
+			if float(civilization.get("stability", 0.7)) < 0.25:
+				events.append("Government legitimacy crisis: local institutions are under pressure.")
+			while events.size() > 10:
+				events.pop_front()
 			month_progress = 0
+	settlement["population"] = population
 	settlement["economy"] = economy
 	settlement["notable_residents"] = agents
 	settlement["civilization"] = civilization
 	settlement["days_into_month"] = month_progress
+	settlement["recent_events"] = events
 	world["settlement"] = settlement
 	return world
 
@@ -126,7 +147,8 @@ static func _create_settlement(seed_value: int, planet: Dictionary, rng: RandomN
 		"economy": economy,
 		"civilization": civilization,
 		"notable_residents": NPC.create_population(_mix_seed(seed_value, 98), population),
-		"days_into_month": 0
+		"days_into_month": 0,
+		"recent_events": []
 	}
 
 
