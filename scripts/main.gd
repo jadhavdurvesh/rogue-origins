@@ -4,7 +4,7 @@ enum ViewMode { GALAXY, SYSTEM, FLIGHT, PLANET }
 
 const GENERATOR := preload("res://scripts/core/universe_generator.gd")
 const SAVES := preload("res://scripts/core/save_manager.gd")
-const WORLD_SIM := preload("res://scripts/simulation/world_simulator.gd")
+const UNIVERSE := preload("res://scripts/simulation/universe_simulator.gd")
 const GALAXY_SCENE := preload("res://scripts/ui/galaxy_view.gd")
 const SYSTEM_SCENE := preload("res://scripts/systems/system_view.gd")
 const SHIP_SCENE := preload("res://scripts/systems/ship_controller.gd")
@@ -17,6 +17,8 @@ var current_system: Dictionary = {}
 var current_system_meta: Dictionary = {}
 var discoveries: Array[String] = []
 var world_cache: Dictionary = {}
+var faction_cache: Dictionary = {}
+var trade_routes: Array = []
 var active_world_id := ""
 var galaxy_view: Variant
 var system_view: Variant
@@ -34,6 +36,12 @@ func _ready() -> void:
 	var saved_worlds: Variant = saved.get("worlds", {})
 	if saved_worlds is Dictionary:
 		world_cache = saved_worlds
+	var saved_factions: Variant = saved.get("factions", {})
+	if saved_factions is Dictionary:
+		faction_cache = saved_factions
+	var saved_routes: Variant = saved.get("trade_routes", [])
+	if saved_routes is Array:
+		trade_routes = saved_routes
 	galaxy_systems = GENERATOR.galaxy_systems(world_seed)
 	_build_views()
 	_build_hud()
@@ -127,29 +135,45 @@ func _on_system_selected(meta: Dictionary) -> void:
 
 
 func _on_body_selected(body: Dictionary) -> void:
-	active_world_id = "%s:%s" % [str(current_system_meta.seed), str(body.id)]
-	if not world_cache.has(active_world_id):
-		world_cache[active_world_id] = WORLD_SIM.create_world(int(current_system_meta.seed), body)
+	active_world_id = UNIVERSE.register_world(
+		world_cache, faction_cache, trade_routes,
+		int(current_system_meta.seed), body
+	)
 	mode = ViewMode.PLANET
 	system_view.visible = false
 	system_view.set_process(false)
 	system_view.set_process_input(false)
 	dashboard.visible = true
-	dashboard.show_world(world_cache[active_world_id])
+	_refresh_dashboard()
+	_save_all()
 	_update_hud()
+
+
+func _refresh_dashboard() -> void:
+	if active_world_id.is_empty() or not world_cache.has(active_world_id):
+		return
+	var world: Dictionary = world_cache[active_world_id]
+	var faction: Dictionary = UNIVERSE.get_faction_for_world(world, faction_cache)
+	var routes: Array[String] = UNIVERSE.route_summaries_for_world(active_world_id, trade_routes)
+	dashboard.show_world(world, faction, routes)
 
 
 func _on_days_requested(days: int) -> void:
 	if active_world_id.is_empty() or not world_cache.has(active_world_id):
 		return
-	var world: Dictionary = world_cache[active_world_id]
-	world = WORLD_SIM.advance_days(world, days)
-	world_cache[active_world_id] = world
-	dashboard.show_world(world)
+	UNIVERSE.advance_days(days, world_cache, faction_cache, trade_routes)
+	_refresh_dashboard()
+	_save_all()
+
+
+func _save_all() -> void:
 	SAVES.save_game({
+		"save_version": 2,
 		"seed": world_seed,
 		"discoveries": discoveries,
-		"worlds": world_cache
+		"worlds": world_cache,
+		"factions": faction_cache,
+		"trade_routes": trade_routes
 	})
 
 
@@ -184,7 +208,7 @@ func _on_scan_requested() -> void:
 	else:
 		detail.text = "%s is already in your survey archive." % nearest.name
 	hint.text = "Discovery saved locally."
-	SAVES.save_game({"seed": world_seed, "discoveries": discoveries, "worlds": world_cache})
+	_save_all()
 
 
 func _discovery_key(body: Dictionary) -> String:
@@ -200,15 +224,17 @@ func _update_hud() -> void:
 		ViewMode.SYSTEM:
 			hud.text = str(current_system_meta.get("name", "STAR SYSTEM"))
 			detail.text = "%d orbital bodies • seed %s" % [current_system.get("bodies", []).size(), str(current_system_meta.get("seed", ""))]
-			hint.text = "Click a planet to inspect its world and society. ENTER to pilot."
+			hint.text = "Click a world to inspect its society. ENTER to pilot."
 		ViewMode.FLIGHT:
 			hud.text = "FLIGHT CONTROL"
 			detail.text = "Discovery archive: %d records" % discoveries.size()
 			hint.text = "WASD / arrows to fly • SPACE to scan • ESC to system view"
 		ViewMode.PLANET:
 			hud.text = "WORLD SIMULATION"
-			detail.text = "The world advances on demand; economic and civic conditions evolve."
-			hint.text = "Advance time in the planetary dashboard or press ESC to return."
+			detail.text = "%d worlds • %d factions • %d trade routes are persisted" % [
+				world_cache.size(), faction_cache.size(), trade_routes.size()
+			]
+			hint.text = "Advance simulation time in the planetary dashboard. ESC returns."
 
 
 func _unhandled_input(event: InputEvent) -> void:
