@@ -2,13 +2,13 @@ class_name EconomySimulator
 extends RefCounted
 ## Daily settlement economy with input-constrained production and scarcity-sensitive prices.
 
-const GOODS: Array[String] = ["food", "water", "energy", "fuel", "ore", "components", "medicine", "luxuries"]
+const GOODS: Array[String] = ["food", "water", "energy", "fuel", "volatile", "ore", "components", "medicine", "luxuries"]
 const BASE_PRICES := {
-	"food": 2.0, "water": 1.2, "energy": 2.8, "fuel": 5.0, "ore": 4.0,
+	"food": 2.0, "water": 1.2, "energy": 2.8, "fuel": 5.0, "volatile": 3.5, "ore": 4.0,
 	"components": 12.0, "medicine": 18.0, "luxuries": 24.0
 }
 const DAILY_NEED := {
-	"food": 0.055, "water": 0.09, "energy": 0.025, "fuel": 0.0012,
+	"food": 0.055, "water": 0.09, "energy": 0.025, "fuel": 0.0012, "volatile": 0.00005,
 	"ore": 0.0008, "components": 0.0004, "medicine": 0.0003, "luxuries": 0.0001
 }
 
@@ -76,10 +76,15 @@ static func _production_for_day(stocks: Dictionary, industries: Dictionary) -> D
 	# Production inputs are consumed first. Net outputs are credited once by simulate_day.
 	var fuel_stock := float(stocks.get("fuel", 0.0))
 	var volatile_stock := float(stocks.get("volatile", 0.0))
+	var volatile_reserves := float(industries.get("volatile_reserves", 0.0))
+	var extractor_capacity := float(industries.get("volatile_extractors", 0)) * 5.5
+	var extracted_volatiles := minf(extractor_capacity, volatile_reserves)
+	industries["volatile_reserves"] = maxf(0.0, volatile_reserves - extracted_volatiles)
+	var available_volatiles := volatile_stock + extracted_volatiles
 	var refinery_capacity := float(industries.get("refineries", 0)) * 4.2
-	var refined_fuel := minf(refinery_capacity, volatile_stock * 0.5)
+	var refined_fuel := minf(refinery_capacity, available_volatiles * 0.5)
 	var volatile_used := refined_fuel * 2.0
-	stocks["volatile"] = maxf(0.0, volatile_stock - volatile_used)
+	stocks["volatile"] = maxf(0.0, available_volatiles - volatile_used)
 	var fuel_available := fuel_stock + refined_fuel
 	var energy_stock := float(stocks.get("energy", 0.0))
 	var water_stock := float(stocks.get("water", 0.0))
