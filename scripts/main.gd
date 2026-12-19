@@ -1,12 +1,14 @@
 extends Node2D
 
-enum ViewMode { GALAXY, SYSTEM, FLIGHT }
+enum ViewMode { GALAXY, SYSTEM, FLIGHT, PLANET }
 
 const GENERATOR := preload("res://scripts/core/universe_generator.gd")
 const SAVES := preload("res://scripts/core/save_manager.gd")
+const WORLD_SIM := preload("res://scripts/simulation/world_simulator.gd")
 const GALAXY_SCENE := preload("res://scripts/ui/galaxy_view.gd")
 const SYSTEM_SCENE := preload("res://scripts/systems/system_view.gd")
 const SHIP_SCENE := preload("res://scripts/systems/ship_controller.gd")
+const DASHBOARD_SCENE := preload("res://scripts/ui/planet_dashboard.gd")
 
 var mode: ViewMode = ViewMode.GALAXY
 var world_seed: int = 20261219
@@ -14,10 +16,12 @@ var galaxy_systems: Array[Dictionary] = []
 var current_system: Dictionary = {}
 var current_system_meta: Dictionary = {}
 var discoveries: Array[String] = []
-# These nodes receive scripts at runtime, so Variant keeps their custom API dynamic.
+var world_cache: Dictionary = {}
+var active_world_id := ""
 var galaxy_view: Variant
 var system_view: Variant
 var ship: Variant
+var dashboard: Variant
 var hud: Label
 var detail: Label
 var hint: Label
@@ -27,6 +31,9 @@ func _ready() -> void:
 	var saved := SAVES.load_game()
 	world_seed = int(saved.get("seed", world_seed))
 	discoveries.assign(saved.get("discoveries", []))
+	var saved_worlds: Variant = saved.get("worlds", {})
+	if saved_worlds is Dictionary:
+		world_cache = saved_worlds
 	galaxy_systems = GENERATOR.galaxy_systems(world_seed)
 	_build_views()
 	_build_hud()
@@ -54,6 +61,13 @@ func _build_views() -> void:
 	ship.set_process(false)
 	add_child(ship)
 
+	dashboard = Control.new()
+	dashboard.set_script(DASHBOARD_SCENE)
+	dashboard.advance_requested.connect(_on_days_requested)
+	dashboard.close_requested.connect(_close_planet_dashboard)
+	dashboard.visible = false
+	add_child(dashboard)
+
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -74,7 +88,7 @@ func _build_hud() -> void:
 	hint.add_theme_color_override("font_color", Color("85a7c3"))
 	stack.add_child(hint)
 	var footer := Label.new()
-	footer.text = "ROGUE ORIGINS   •   PROCEDURAL UNIVERSE PROTOTYPE"
+	footer.text = "ROGUE ORIGINS   •   LIVING UNIVERSE SIMULATION"
 	footer.position = Vector2(20, 680)
 	footer.add_theme_font_size_override("font_size", 12)
 	footer.add_theme_color_override("font_color", Color("617a98"))
@@ -84,6 +98,7 @@ func _build_hud() -> void:
 
 func _show_galaxy() -> void:
 	mode = ViewMode.GALAXY
+	dashboard.visible = false
 	galaxy_view.visible = true
 	galaxy_view.set_process_input(true)
 	system_view.visible = false
@@ -100,6 +115,7 @@ func _on_system_selected(meta: Dictionary) -> void:
 	current_system = GENERATOR.star_system(int(meta.seed), int(meta.planet_count))
 	system_view.configure(current_system)
 	mode = ViewMode.SYSTEM
+	dashboard.visible = false
 	galaxy_view.visible = false
 	galaxy_view.set_process_input(false)
 	system_view.visible = true
@@ -111,11 +127,41 @@ func _on_system_selected(meta: Dictionary) -> void:
 
 
 func _on_body_selected(body: Dictionary) -> void:
-	detail.text = "%s  •  %s km (placeholder scale)  •  %s" % [
-		body.name, str(roundi(float(body.radius) * 600.0)),
-		"SCANNED" if body.scanned or discoveries.has(_discovery_key(body)) else "UNSCANNED"
-	]
-	hint.text = "Press SPACE while piloting to scan nearby space. ESC returns to galaxy."
+	active_world_id = "%s:%s" % [str(current_system_meta.seed), str(body.id)]
+	if not world_cache.has(active_world_id):
+		world_cache[active_world_id] = WORLD_SIM.create_world(int(current_system_meta.seed), body)
+	mode = ViewMode.PLANET
+	system_view.visible = false
+	system_view.set_process(false)
+	system_view.set_process_input(false)
+	dashboard.visible = true
+	dashboard.show_world(world_cache[active_world_id])
+	_update_hud()
+
+
+func _on_days_requested(days: int) -> void:
+	if active_world_id.is_empty() or not world_cache.has(active_world_id):
+		return
+	var world: Dictionary = world_cache[active_world_id]
+	world = WORLD_SIM.advance_days(world, days)
+	world_cache[active_world_id] = world
+	dashboard.show_world(world)
+	SAVES.save_game({
+		"seed": world_seed,
+		"discoveries": discoveries,
+		"worlds": world_cache
+	})
+
+
+func _close_planet_dashboard() -> void:
+	if mode != ViewMode.PLANET:
+		return
+	mode = ViewMode.SYSTEM
+	dashboard.visible = false
+	system_view.visible = true
+	system_view.set_process(true)
+	system_view.set_process_input(true)
+	_update_hud()
 
 
 func _on_scan_requested() -> void:
@@ -134,11 +180,11 @@ func _on_scan_requested() -> void:
 	var key := _discovery_key(nearest)
 	if not discoveries.has(key):
 		discoveries.append(key)
-		SAVES.save_game({"seed": world_seed, "discoveries": discoveries})
 		detail.text = "DISCOVERY REGISTERED: %s" % nearest.name
 	else:
 		detail.text = "%s is already in your survey archive." % nearest.name
 	hint.text = "Discovery saved locally."
+	SAVES.save_game({"seed": world_seed, "discoveries": discoveries, "worlds": world_cache})
 
 
 func _discovery_key(body: Dictionary) -> String:
@@ -154,16 +200,22 @@ func _update_hud() -> void:
 		ViewMode.SYSTEM:
 			hud.text = str(current_system_meta.get("name", "STAR SYSTEM"))
 			detail.text = "%d orbital bodies • seed %s" % [current_system.get("bodies", []).size(), str(current_system_meta.get("seed", ""))]
-			hint.text = "Click a planet to inspect it. Press ENTER to pilot."
+			hint.text = "Click a planet to inspect its world and society. ENTER to pilot."
 		ViewMode.FLIGHT:
 			hud.text = "FLIGHT CONTROL"
 			detail.text = "Discovery archive: %d records" % discoveries.size()
 			hint.text = "WASD / arrows to fly • SPACE to scan • ESC to system view"
+		ViewMode.PLANET:
+			hud.text = "WORLD SIMULATION"
+			detail.text = "The world advances on demand; economic and civic conditions evolve."
+			hint.text = "Advance time in the planetary dashboard or press ESC to return."
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("back"):
-		if mode == ViewMode.FLIGHT:
+		if mode == ViewMode.PLANET:
+			_close_planet_dashboard()
+		elif mode == ViewMode.FLIGHT:
 			mode = ViewMode.SYSTEM
 			ship.visible = false
 			ship.set_process(false)
