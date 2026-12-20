@@ -21,14 +21,31 @@ var drag_origin := Vector2.ZERO
 var last_mouse := Vector2.ZERO
 var drag_moved := false
 var loaded_sector_signature := ""
+var nebula_clouds: Array[Dictionary] = []
+var starfield_seed := 0
 
 
 func configure_world(seed_value: int) -> void:
 	universe_seed = seed_value
 	camera_world = Vector2.ZERO
 	map_scale = 0.22
+	starfield_seed = universe_seed
+	_build_nebulae()
 	_refresh_sectors()
 	queue_redraw()
+
+
+func _build_nebulae() -> void:
+	nebula_clouds.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = universe_seed ^ 0x51A7
+	for i in range(22):
+		nebula_clouds.append({
+			"position": Vector2(rng.randf_range(-11000.0, 11000.0), rng.randf_range(-8500.0, 8500.0)),
+			"radius": rng.randf_range(280.0, 1150.0),
+			"color": [Color("315c9a"), Color("653b83"), Color("277e8b"), Color("a05b73")][rng.randi_range(0, 3)],
+			"alpha": rng.randf_range(0.025, 0.075)
+		})
 
 
 func system_count() -> int:
@@ -59,11 +76,21 @@ func _refresh_sectors() -> void:
 func _draw() -> void:
 	var viewport := get_viewport_rect().size
 	var center := viewport * 0.5
-	# Sparse background stars are cosmetic and independent of generated systems.
-	for index in range(110):
+	# Procedural nebulae and layered stars add depth without external texture assets.
+	for cloud in nebula_clouds:
+		var cloud_point: Vector2 = center + (cloud.position - camera_world) * map_scale
+		var cloud_radius: float = float(cloud.radius) * map_scale
+		if cloud_point.distance_to(center) < maxf(viewport.x, viewport.y) + cloud_radius:
+			for layer in range(5, 0, -1):
+				draw_circle(cloud_point, cloud_radius * float(layer) / 3.0, Color(cloud.color, float(cloud.alpha) * (1.0 - float(layer) * 0.1)))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = starfield_seed
+	for index in range(260):
 		var x := fposmod(float(index * 193 + 37), viewport.x)
 		var y := fposmod(float(index * 317 + 91), viewport.y)
-		draw_circle(Vector2(x, y), 0.7, Color(0.55, 0.68, 0.84, 0.25))
+		var radius := rng.randf_range(0.45, 1.35)
+		var alpha := rng.randf_range(0.16, 0.48)
+		draw_circle(Vector2(x, y), radius, Color(0.65, 0.78, 0.94, alpha))
 	var half_world := viewport * 0.5 / map_scale
 	var min_x := floori((camera_world.x - half_world.x) / SECTOR_SIZE) - 1
 	var max_x := floori((camera_world.x + half_world.x) / SECTOR_SIZE) + 1
@@ -82,11 +109,15 @@ func _draw() -> void:
 		var color: Color = STAR_COLORS[int(system.star_class) % STAR_COLORS.size()]
 		var is_selected := str(system.id) == selected_id
 		var radius := 4.0 if is_selected else 2.1
+		draw_circle(point, radius + 8.0, Color(color, 0.035))
 		draw_circle(point, radius + 4.5, Color(color, 0.09))
 		draw_circle(point, radius, color)
+		if map_scale > 0.3:
+			draw_string(ThemeDB.fallback_font, point + Vector2(8, -7), str(system.get("name", "UNKNOWN")), HORIZONTAL_ALIGNMENT_LEFT, 150, 10, Color("a8bfd7", 0.8))
 		if is_selected:
 			draw_arc(point, 11.0, 0.0, TAU, 40, Color(0.5, 0.85, 1.0), 1.5)
-	draw_string(ThemeDB.fallback_font, Vector2(18, viewport.y - 18), "SECTOR CHART  •  ZOOM %.2fx  •  %d SYSTEMS LOADED" % [map_scale, systems.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("839bb8"))
+	draw_line(Vector2(18, viewport.y - 42), Vector2(190, viewport.y - 42), Color("6e9abb", 0.55), 1.0)
+	draw_string(ThemeDB.fallback_font, Vector2(18, viewport.y - 18), "GALACTIC SURVEY   /   ZOOM %.2fx   /   %d SYSTEMS IN MEMORY" % [map_scale, systems.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("9bb6d0"))
 
 
 func _input(event: InputEvent) -> void:
