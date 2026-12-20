@@ -1,6 +1,6 @@
 extends Node2D
 
-enum ViewMode { GALAXY, SYSTEM, FLIGHT, PLANET }
+enum ViewMode { GALAXY, SYSTEM, FLIGHT, PLANET, SURFACE }
 
 const GENERATOR := preload("res://scripts/core/universe_generator.gd")
 const SAVES := preload("res://scripts/core/save_manager.gd")
@@ -9,6 +9,7 @@ const GALAXY_SCENE := preload("res://scripts/ui/galaxy_view.gd")
 const SYSTEM_SCENE := preload("res://scripts/systems/system_view.gd")
 const SHIP_SCENE := preload("res://scripts/systems/ship_controller.gd")
 const SPACE_3D_SCENE := preload("res://scripts/systems/space_3d_view.gd")
+const SURFACE_SCENE := preload("res://scripts/systems/planet_surface_view.gd")
 const DASHBOARD_SCENE := preload("res://scripts/ui/planet_dashboard.gd")
 
 var mode: ViewMode = ViewMode.GALAXY
@@ -80,9 +81,26 @@ func _build_views() -> void:
 	space_3d.set_process(false)
 	add_child(space_3d)
 
+	space_3d = SubViewportContainer.new()
+	space_3d.set_script(SPACE_3D_SCENE)
+	space_3d.scan_requested.connect(_on_scan_requested)
+	space_3d.exit_requested.connect(_exit_3d_flight)
+	space_3d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	space_3d.visible = false
+	space_3d.set_process(false)
+	add_child(space_3d)
+
+	surface_view = SubViewportContainer.new()
+	surface_view.set_script(SURFACE_SCENE)
+	surface_view.exit_requested.connect(_exit_surface_view)
+	surface_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	surface_view.visible = false
+	add_child(surface_view)
+
 	dashboard = Control.new()
 	dashboard.set_script(DASHBOARD_SCENE)
 	dashboard.advance_requested.connect(_on_days_requested)
+	dashboard.surface_requested.connect(_on_surface_requested)
 	dashboard.close_requested.connect(_close_planet_dashboard)
 	dashboard.visible = false
 	add_child(dashboard)
@@ -230,6 +248,28 @@ func _refresh_dashboard() -> void:
 	dashboard.show_world(world, faction, routes)
 
 
+func _on_surface_requested() -> void:
+	if active_world_id.is_empty() or not world_cache.has(active_world_id):
+		return
+	var world: Dictionary = world_cache[active_world_id]
+	mode = ViewMode.SURFACE
+	dashboard.visible = false
+	surface_view.configure(world.get("planet", {}))
+	surface_view.visible = true
+	surface_view.set_process(true)
+	_update_hud()
+
+
+func _exit_surface_view() -> void:
+	if mode != ViewMode.SURFACE:
+		return
+	mode = ViewMode.PLANET
+	surface_view.visible = false
+	surface_view.set_process(false)
+	dashboard.visible = true
+	_update_hud()
+
+
 func _on_days_requested(days: int) -> void:
 	if active_world_id.is_empty() or not world_cache.has(active_world_id):
 		return
@@ -324,7 +364,9 @@ func _update_hud() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("back"):
-		if mode == ViewMode.PLANET:
+		if mode == ViewMode.SURFACE:
+			_exit_surface_view()
+		elif mode == ViewMode.PLANET:
 			_close_planet_dashboard()
 		elif mode == ViewMode.FLIGHT:
 			_exit_3d_flight()
