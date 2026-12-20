@@ -17,6 +17,8 @@ var residents_label: Label
 var faction_label: Label
 var trade_label: Label
 var events_label: Label
+var companies_label: Label
+var households_label: Label
 
 
 func _ready() -> void:
@@ -53,6 +55,8 @@ func _ready() -> void:
 	faction_label = _add_section(stack, "FACTION & POLITICS")
 	trade_label = _add_section(stack, "TRADE NETWORK")
 	residents_label = _add_section(stack, "NOTABLE RESIDENTS")
+	companies_label = _add_section(stack, "COMPANIES & EMPLOYMENT")
+	households_label = _add_section(stack, "HOUSEHOLD WELL-BEING")
 	events_label = _add_section(stack, "RECENT EVENTS")
 
 	var actions := HBoxContainer.new()
@@ -101,6 +105,8 @@ func show_world(world: Dictionary, faction: Dictionary = {}, route_summaries: Ar
 		faction_label.text = "No local political administration."
 		trade_label.text = "No active commercial routes."
 		residents_label.text = "No notable residents."
+		companies_label.text = "No companies or formal employment recorded."
+		households_label.text = "No household cohorts recorded."
 		events_label.text = "No recorded events."
 		return
 
@@ -111,6 +117,8 @@ func show_world(world: Dictionary, faction: Dictionary = {}, route_summaries: Ar
 	var stockpiles: Dictionary = economy.get("stockpiles", {})
 	var industries: Dictionary = settlement.get("industries", {})
 	var residents: Array = settlement.get("notable_residents", [])
+	var companies: Array = settlement.get("companies", [])
+	var households: Array = settlement.get("households", [])
 
 	society_label.text = WORLD_SIM.describe_society(world) + "\nLocal government: %s • legitimacy %d%% • tax %d%%" % [
 		str(civilization.get("name", "Local government")),
@@ -150,6 +158,42 @@ func show_world(world: Dictionary, faction: Dictionary = {}, route_summaries: Ar
 		]
 
 	trade_label.text = "\n".join(PackedStringArray(route_summaries)) if not route_summaries.is_empty() else "No established routes. Nearby settlements may establish trade when discovered."
+
+	var company_summary := BusinessSimulator.summary(companies)
+	var company_lines := PackedStringArray()
+	company_lines.append("%d active / %d registered • %d jobs • daily net profit %.1f" % [int(company_summary.active), int(company_summary.count), int(company_summary.jobs), float(company_summary.daily_profit)])
+	for company_index in range(mini(6, companies.size())):
+		var company: Dictionary = companies[company_index]
+		company_lines.append("%s • %s • %s\nWorkers %d • Cash %.1f • Debt %.1f • Daily profit %.1f • %s" % [
+			str(company.get("name", "Company")),
+			str(company.get("industry", "industry")).replace("_", " ").capitalize(),
+			str(company.get("ownership", "independent")),
+			int(company.get("employees", 0)),
+			float(company.get("cash", 0.0)),
+			float(company.get("debt", 0.0)),
+			float(company.get("profit", 0.0)),
+			str(company.get("status", "operating")).capitalize()
+		])
+	companies_label.text = "\n".join(company_lines)
+
+	var household_summary := HouseholdSimulator.summary(households)
+	var household_lines := PackedStringArray()
+	household_lines.append("Well-being %.0f%% • food security %.0f%% • financial stress %.0f%%" % [
+		float(household_summary.wellbeing) * 100.0,
+		float(household_summary.food_security) * 100.0,
+		float(household_summary.financial_stress) * 100.0
+	])
+	for cohort_variant in households:
+		var cohort: Dictionary = cohort_variant
+		household_lines.append("%s: %d residents • employed %d%% • savings %.1f • food %d%% • stress %d%%" % [
+			str(cohort.get("label", "Cohort")),
+			int(cohort.get("population", 0)),
+			roundi(float(cohort.get("employment_rate", 0.0)) * 100.0),
+			float(cohort.get("average_savings", 0.0)),
+			roundi(float(cohort.get("food_security", 0.0)) * 100.0),
+			roundi(float(cohort.get("financial_stress", 0.0)) * 100.0)
+		])
+	households_label.text = "\n".join(household_lines)
 
 	var resident_lines := PackedStringArray()
 	for index in range(mini(6, residents.size())):
