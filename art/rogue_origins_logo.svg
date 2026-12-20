@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="160" viewBox="0 0 720 160">
+<defs>
+ <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e9f7ff"/><stop offset=".52" stop-color="#83d8ff"/><stop offset="1" stop-color="#7188ff"/></linearGradient>
+ <radialGradient id="a"><stop stop-color="#a9eaff" stop-opacity=".4"/><stop offset="1" stop-color="#83d8ff" stop-opacity="0"/></radialGradient>
+</defs>
+<g transform="translate(78 80)">
+ <circle r="58" fill="url(#a)"/>
+ <circle r="34" fill="none" stroke="url(#g)" stroke-width="2" opacity=".9"/>
+ <ellipse rx="56" ry="19" transform="rotate(-28)" fill="none" stroke="#8bdcff" stroke-width="2.5"/>
+ <ellipse rx="48" ry="14" transform="rotate(-28)" fill="none" stroke="#8bdcff" stroke-width="1" opacity=".5"/>
+ <path d="M0 -49 L4 -4 L49 0 L4 4 L0 49 L-4 4 L-49 0 L-4 -4Z" fill="#e8f8ff"/>
+ <circle cx="47" cy="-35" r="3" fill="#b7eaff"/><circle cx="-48" cy="28" r="2" fill="#b7eaff"/>
+</g>
+<text x="158" y="92" fill="#edf7ff" font-family="Arial,Helvetica,sans-serif" font-size="53" font-weight="600" letter-spacing="5">ROGUE ORIGINS</text>
+<text x="162" y="124" fill="#8eabc9" font-family="Arial,Helvetica,sans-serif" font-size="15" letter-spacing="5">A LIVING UNIVERSE</text>
+</svg>
