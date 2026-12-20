@@ -8,6 +8,7 @@ const UNIVERSE := preload("res://scripts/simulation/universe_simulator.gd")
 const GALAXY_SCENE := preload("res://scripts/ui/galaxy_view.gd")
 const SYSTEM_SCENE := preload("res://scripts/systems/system_view.gd")
 const SHIP_SCENE := preload("res://scripts/systems/ship_controller.gd")
+const SPACE_3D_SCENE := preload("res://scripts/systems/space_3d_view.gd")
 const DASHBOARD_SCENE := preload("res://scripts/ui/planet_dashboard.gd")
 
 var mode: ViewMode = ViewMode.GALAXY
@@ -23,6 +24,7 @@ var active_world_id := ""
 var galaxy_view: Variant
 var system_view: Variant
 var ship: Variant
+var space_3d: Variant
 var dashboard: Variant
 var hud: Label
 var detail: Label
@@ -68,6 +70,15 @@ func _build_views() -> void:
 	ship.visible = false
 	ship.set_process(false)
 	add_child(ship)
+
+	space_3d = SubViewportContainer.new()
+	space_3d.set_script(SPACE_3D_SCENE)
+	space_3d.scan_requested.connect(_on_scan_requested)
+	space_3d.exit_requested.connect(_exit_3d_flight)
+	space_3d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	space_3d.visible = false
+	space_3d.set_process(false)
+	add_child(space_3d)
 
 	dashboard = Control.new()
 	dashboard.set_script(DASHBOARD_SCENE)
@@ -171,6 +182,8 @@ func _show_galaxy() -> void:
 	system_view.set_process_input(false)
 	ship.visible = false
 	ship.set_process(false)
+	space_3d.visible = false
+	space_3d.set_process(false)
 	galaxy_view.configure_world(world_seed)
 	_update_hud()
 
@@ -188,6 +201,8 @@ func _on_system_selected(meta: Dictionary) -> void:
 	system_view.set_process_input(true)
 	ship.visible = false
 	ship.set_process(false)
+	space_3d.visible = false
+	space_3d.set_process(false)
 	_update_hud()
 
 
@@ -245,13 +260,26 @@ func _close_planet_dashboard() -> void:
 	_update_hud()
 
 
+func _exit_3d_flight() -> void:
+	if mode != ViewMode.FLIGHT:
+		return
+	mode = ViewMode.SYSTEM
+	space_3d.visible = false
+	space_3d.set_process(false)
+	system_view.visible = true
+	system_view.set_process(true)
+	system_view.set_process_input(true)
+	_update_hud()
+
+
 func _on_scan_requested() -> void:
 	if mode != ViewMode.FLIGHT:
 		return
 	var nearest: Dictionary = {}
 	var best := INF
+	var ship_distance := space_3d.get_ship_position().length()
 	for body in current_system.get("bodies", []):
-		var distance: float = absf(float(body.orbit) - ship.position.distance_to(get_viewport_rect().size * 0.5))
+		var distance: float = absf(float(body.orbit) * 0.08 - ship_distance)
 		if distance < best:
 			best = distance
 			nearest = body
@@ -299,13 +327,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mode == ViewMode.PLANET:
 			_close_planet_dashboard()
 		elif mode == ViewMode.FLIGHT:
-			mode = ViewMode.SYSTEM
-			ship.visible = false
-			ship.set_process(false)
-			system_view.visible = true
-			system_view.set_process(true)
-			system_view.set_process_input(true)
-			_update_hud()
+			_exit_3d_flight()
 		elif mode == ViewMode.SYSTEM:
 			_show_galaxy()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ENTER and mode == ViewMode.SYSTEM:
@@ -313,8 +335,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		system_view.visible = false
 		system_view.set_process(false)
 		system_view.set_process_input(false)
-		ship.visible = true
-		ship.set_process(true)
-		ship.position = get_viewport_rect().size * 0.5 + Vector2(0, -90)
-		ship.velocity = Vector2.ZERO
+		ship.visible = false
+		ship.set_process(false)
+		space_3d.configure(current_system)
+		space_3d.visible = true
+		space_3d.set_process(true)
 		_update_hud()
