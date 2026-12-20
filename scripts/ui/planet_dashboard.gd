@@ -6,6 +6,7 @@ signal close_requested
 
 const WORLD_SIM := preload("res://scripts/simulation/world_simulator.gd")
 const NPC := preload("res://scripts/simulation/npc_simulator.gd")
+const PLANET_PREVIEW := preload("res://scripts/ui/planet_preview.gd")
 
 var title_label: Label
 var planet_label: Label
@@ -19,6 +20,7 @@ var trade_label: Label
 var events_label: Label
 var companies_label: Label
 var households_label: Label
+var planet_preview: Control
 
 
 func _ready() -> void:
@@ -28,14 +30,43 @@ func _ready() -> void:
 	panel.size = Vector2(610, 688)
 	panel.custom_minimum_size = Vector2(610, 688)
 	add_child(panel)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.012, 0.025, 0.048, 0.96)
+	panel_style.border_color = Color(0.25, 0.55, 0.76, 0.55)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(10)
+	panel_style.content_margin_left = 12.0
+	panel_style.content_margin_right = 12.0
+	panel_style.content_margin_top = 10.0
+	panel_style.content_margin_bottom = 10.0
+	panel.add_theme_stylebox_override("panel", panel_style)
 
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
 	panel.add_child(root)
+	var header := HBoxContainer.new()
+	root.add_child(header)
+	var eyebrow := Label.new()
+	eyebrow.text = "FIELD INTELLIGENCE   /   PLANETARY DOSSIER"
+	eyebrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eyebrow.add_theme_font_size_override("font_size", 11)
+	eyebrow.add_theme_color_override("font_color", Color("83c9ed"))
+	header.add_child(eyebrow)
+	var live := Label.new()
+	live.text = "●  LIVE DATA"
+	live.add_theme_font_size_override("font_size", 10)
+	live.add_theme_color_override("font_color", Color("81d6b2"))
+	header.add_child(live)
 
 	title_label = Label.new()
-	title_label.add_theme_font_size_override("font_size", 23)
+	title_label.add_theme_font_size_override("font_size", 24)
+	title_label.add_theme_color_override("font_color", Color("e7f4ff"))
 	root.add_child(title_label)
+	planet_preview = Control.new()
+	planet_preview.set_script(PLANET_PREVIEW)
+	planet_preview.custom_minimum_size = Vector2(560, 220)
+	planet_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.add_child(planet_preview)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -84,6 +115,7 @@ func show_world(world: Dictionary, faction: Dictionary = {}, route_summaries: Ar
 		return
 	var planet: Dictionary = world.get("planet", {})
 	title_label.text = str(planet.get("name", "UNNAMED WORLD")).to_upper()
+	planet_preview.configure(planet)
 	var resources: Dictionary = planet.get("resources", {})
 	planet_label.text = WORLD_SIM.describe_world(world) + "\nAtmosphere: %s • Water: %d%% • Biosphere: %s • Moons: %d\nResources: Fe %d%% • Rare metals %d%% • Silicates %d%% • Volatiles %d%%" % [
 		str(planet.get("atmosphere", "unknown")),
@@ -217,7 +249,7 @@ func _add_section(parent: VBoxContainer, heading: String) -> Label:
 	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(group)
 	var title := Label.new()
-	title.text = heading
+	title.text = "—  " + heading
 	title.add_theme_color_override("font_color", Color("8bcfff"))
 	title.add_theme_font_size_override("font_size", 14)
 	group.add_child(title)
