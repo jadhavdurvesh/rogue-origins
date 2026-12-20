@@ -6,7 +6,7 @@ signal close_requested
 
 const WORLD_SIM := preload("res://scripts/simulation/world_simulator.gd")
 const NPC := preload("res://scripts/simulation/npc_simulator.gd")
-const PLANET_PREVIEW := preload("res://scripts/ui/planet_preview.gd")
+const PLANET_PREVIEW := preload("res://scripts/ui/planet_3d_preview.gd")
 
 var title_label: Label
 var planet_label: Label
@@ -62,7 +62,7 @@ func _ready() -> void:
 	title_label.add_theme_font_size_override("font_size", 24)
 	title_label.add_theme_color_override("font_color", Color("e7f4ff"))
 	root.add_child(title_label)
-	planet_preview = Control.new()
+	planet_preview = SubViewportContainer.new()
 	planet_preview.set_script(PLANET_PREVIEW)
 	planet_preview.custom_minimum_size = Vector2(560, 220)
 	planet_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
