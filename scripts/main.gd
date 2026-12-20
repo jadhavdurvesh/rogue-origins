@@ -81,26 +81,83 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var panel := PanelContainer.new()
-	panel.position = Vector2(20, 18)
-	panel.custom_minimum_size = Vector2(390, 110)
+	panel.position = Vector2(22, 18)
+	panel.custom_minimum_size = Vector2(440, 146)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.018, 0.035, 0.065, 0.88)
+	panel_style.border_color = Color(0.25, 0.55, 0.76, 0.55)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(10)
+	panel_style.content_margin_left = 16.0
+	panel_style.content_margin_right = 16.0
+	panel_style.content_margin_top = 10.0
+	panel_style.content_margin_bottom = 10.0
+	panel.add_theme_stylebox_override("panel", panel_style)
 	layer.add_child(panel)
 	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 4)
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(stack)
+	var logo := TextureRect.new()
+	logo.texture = load("res://art/rogue_origins_logo.svg")
+	logo.custom_minimum_size = Vector2(300, 54)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(logo)
 	hud = Label.new()
-	hud.add_theme_font_size_override("font_size", 21)
+	hud.add_theme_font_size_override("font_size", 17)
+	hud.add_theme_color_override("font_color", Color("e4f3ff"))
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(hud)
 	detail = Label.new()
+	detail.add_theme_font_size_override("font_size", 12)
 	detail.add_theme_color_override("font_color", Color("a9c7df"))
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(detail)
 	hint = Label.new()
-	hint.add_theme_color_override("font_color", Color("85a7c3"))
+	hint.add_theme_font_size_override("font_size", 11)
+	hint.add_theme_color_override("font_color", Color("80a7c6"))
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(hint)
+
+	var status_panel := PanelContainer.new()
+	status_panel.position = Vector2(1010, 18)
+	status_panel.custom_minimum_size = Vector2(248, 58)
+	status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var status_style := StyleBoxFlat.new()
+	status_style.bg_color = Color(0.018, 0.035, 0.065, 0.82)
+	status_style.border_color = Color(0.25, 0.55, 0.76, 0.4)
+	status_style.set_border_width_all(1)
+	status_style.set_corner_radius_all(8)
+	status_style.content_margin_left = 12.0
+	status_style.content_margin_right = 12.0
+	status_style.content_margin_top = 7.0
+	status_style.content_margin_bottom = 7.0
+	status_panel.add_theme_stylebox_override("panel", status_style)
+	layer.add_child(status_panel)
+	var status := Label.new()
+	status.text = "UNIVERSE SIMULATION   /   ONLINE\nSEED  %d   •   LOCAL SAVE" % world_seed
+	status.add_theme_font_size_override("font_size", 11)
+	status.add_theme_color_override("font_color", Color("9dbbd3"))
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_panel.add_child(status)
+
 	var footer := Label.new()
-	footer.text = "ROGUE ORIGINS   •   LIVING UNIVERSE SIMULATION"
-	footer.position = Vector2(20, 680)
-	footer.add_theme_font_size_override("font_size", 12)
-	footer.add_theme_color_override("font_color", Color("617a98"))
+	footer.text = "ROGUE ORIGINS     /     A LIVING UNIVERSE"
+	footer.position = Vector2(22, 687)
+	footer.add_theme_font_size_override("font_size", 11)
+	footer.add_theme_color_override("font_color", Color("617f9c"))
+	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(footer)
+	var controls := Label.new()
+	controls.text = "SCROLL  ZOOM     •     DRAG  PAN     •     CLICK  SELECT     •     ESC  BACK"
+	controls.position = Vector2(760, 687)
+	controls.add_theme_font_size_override("font_size", 10)
+	controls.add_theme_color_override("font_color", Color("617f9c"))
+	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(controls)
 	_update_hud()
 
 
