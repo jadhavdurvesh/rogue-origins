@@ -3,6 +3,7 @@ extends Control
 
 signal advance_requested(days: int)
 signal close_requested
+signal surface_requested
 
 const WORLD_SIM := preload("res://scripts/simulation/world_simulator.gd")
 const NPC := preload("res://scripts/simulation/npc_simulator.gd")
@@ -92,6 +93,10 @@ func _ready() -> void:
 
 	var actions := HBoxContainer.new()
 	root.add_child(actions)
+	var surface_button := Button.new()
+	surface_button.text = "3D Surface Survey"
+	surface_button.pressed.connect(func(): surface_requested.emit())
+	actions.add_child(surface_button)
 	var day_button := Button.new()
 	day_button.text = "Advance 1 Day"
 	day_button.pressed.connect(func(): advance_requested.emit(1))
