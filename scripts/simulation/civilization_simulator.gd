@@ -31,16 +31,19 @@ static func create_civilization(seed_value: int, economic_model: String) -> Dict
 	}
 
 
-static func simulate_month(civilization: Dictionary, economy: Dictionary, agents: Array) -> void:
+static func simulate_month(civilization: Dictionary, economy: Dictionary, agents: Array, households: Array = []) -> void:
 	var economic_health := float(economy.get("market_activity", 0.5))
 	var resident_mood := NPCSimulator.average_mood(agents) / 100.0
 	var pressure := EconomySimulator.average_shortage(economy)
+	var household_wellbeing := HouseholdSimulator.wellbeing(households) if not households.is_empty() else resident_mood
 	var stability := float(civilization.get("stability", 0.7))
 	var legitimacy := float(civilization.get("legitimacy", 0.65))
 	stability += (economic_health - 0.62) * 0.035
 	stability += (resident_mood - 0.58) * 0.018
+	stability += (household_wellbeing - 0.58) * 0.02
 	stability -= pressure * 0.025
 	legitimacy += (resident_mood - 0.6) * 0.012
+	legitimacy += (household_wellbeing - 0.6) * 0.018
 	legitimacy -= pressure * 0.01
 	civilization["stability"] = clampf(stability, 0.05, 0.99)
 	civilization["legitimacy"] = clampf(legitimacy, 0.05, 0.99)
